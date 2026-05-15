@@ -51,6 +51,8 @@ UART_HandleTypeDef huart1;
 
 /* USER CODE BEGIN PV */
 RFID_Card_t myCard;
+uint8_t rx_byte;
+bool enroll_mode = false;
 
 /* USER CODE END PV */
 
@@ -106,6 +108,7 @@ int main(void)
   RFID_Init();
   Display_Init();
   Log_Message("SYSTEM BOOT: Security Gateway Initialized");
+  HAL_UART_Receive_IT(&huart1, &rx_byte, 1);
 
 
 
@@ -114,26 +117,38 @@ int main(void)
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
-  {
-	  if (RFID_ScanCard(&myCard) == true) {
-	        Display_UpdateUI(STATE_CARD_DETECTED, NULL); // We removed the UID from the screen!
-	        Log_Message("Card scanned. Verifying ID...");
+  {if (RFID_ScanCard(&myCard) == true) {
 
-	        if (Security_CheckAccess(myCard.uid) == true) {
-	            Display_UpdateUI(STATE_ACCESS_GRANTED, NULL);
-	            Log_Message("ACCESS GRANTED.");
-	        } else {
-	            Display_UpdateUI(STATE_ACCESS_DENIED, NULL);
-	            // Professional touch: Send the unauthorized UID to the PC only!
-	            char alertMsg[50];
-	            snprintf(alertMsg, sizeof(alertMsg), "ACCESS DENIED: Unknown ID %02X %02X %02X %02X",
-	                     myCard.uid[0], myCard.uid[1], myCard.uid[2], myCard.uid[3]);
-	            Log_Message(alertMsg);
-	        }
+      if (enroll_mode == true) {
+          // --- ENROLLMENT LOGIC ---
+          Display_UpdateUI(STATE_CARD_DETECTED, NULL);
 
-	        HAL_Delay(2000);
-	        Display_UpdateUI(STATE_IDLE, NULL);
-	    }
+          if (Security_EnrollCard(myCard.uid) == true) {
+              Log_Message("SUCCESS: New card saved to memory.");
+              Display_UpdateUI(STATE_ACCESS_GRANTED, NULL);
+          } else {
+              Log_Message("ERROR: Database full.");
+              Display_UpdateUI(STATE_ACCESS_DENIED, NULL);
+          }
+
+          enroll_mode = false; // Turn off enroll mode so the next scan is a standard check
+
+      } else {
+          // --- STANDARD SECURITY CHECK LOGIC ---
+          Display_UpdateUI(STATE_CARD_DETECTED, NULL);
+
+          if (Security_CheckAccess(myCard.uid) == true) {
+              Log_Message("ACCESS GRANTED.");
+              Display_UpdateUI(STATE_ACCESS_GRANTED, NULL);
+          } else {
+              Log_Message("ACCESS DENIED.");
+              Display_UpdateUI(STATE_ACCESS_DENIED, NULL);
+          }
+      }
+
+      HAL_Delay(2000);
+      Display_UpdateUI(STATE_IDLE, NULL);
+  }
 
     /* USER CODE END WHILE */
 
@@ -318,6 +333,19 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+	if(huart->Instance == USART1)
+	{
+		if(rx_byte == 'E' || rx_byte == 'e')
+		{
+			enroll_mode = true;
+		}
+
+	}
+	HAL_UART_Receive_IT(huart, &rx_byte, 1);
+
+}
 
 /* USER CODE END 4 */
 
