@@ -1,6 +1,7 @@
 #include "Display_Manager.h"
 #include <stdio.h>
 
+
 void Display_Init(void) {
     ssd1306_Init();
     // Show the first "Idle" screen immediately upon power-up
